@@ -126,7 +126,7 @@ function generatePythonDataclasses(value) {
   return [
     ...imports,
     "",
-    ...definitions.reverse(),
+    ...definitions,
   ].join("\n\n");
 }
 
