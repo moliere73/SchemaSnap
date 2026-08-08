@@ -99,9 +99,191 @@ function generateTypes() {
 function renderOutput() {
   if (languageSelect.value === "typescript") {
     outputCode.textContent = generateTypeScript(parsedJson);
-  } else {
+  } else if (languageSelect.value === "python") {
     outputCode.textContent = generatePythonDataclasses(parsedJson);
+  } else {
+    outputCode.textContent = generatePydanticModels(parsedJson);
   }
+}
+
+function generatePydanticModels(value) {
+  const definitions = [];
+  const imports = new Set(["from pydantic import BaseModel"]);
+
+  const rootType = inferPydanticType(
+    value,
+    "Root",
+    definitions,
+    imports
+  );
+
+  if (definitions.length === 0) {
+    return [
+      ...imports,
+      "",
+      `Root = ${rootType}`,
+    ].join("\n");
+  }
+
+  return [
+    [...imports].join("\n"),
+    definitions.join("\n\n"),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+function inferPydanticType(value, suggestedName, definitions, imports) {
+  if (value === null) {
+    imports.add("from typing import Any, Optional");
+    return "Optional[Any]";
+  }
+
+  if (Array.isArray(value)) {
+    if (value.length === 0) {
+      imports.add("from typing import Any");
+      return "list[Any]";
+    }
+
+    if (value.every(isPlainObject)) {
+      return `list[${inferPydanticObjectArray(
+        value,
+        suggestedName,
+        definitions,
+        imports
+      )}]`;
+    }
+
+    const itemTypes = [
+      ...new Set(
+        value.map((item) =>
+          inferPydanticType(
+            item,
+            singularize(suggestedName),
+            definitions,
+            imports
+          )
+        )
+      ),
+    ];
+
+    if (itemTypes.length === 1) {
+      return `list[${itemTypes[0]}]`;
+    }
+
+    imports.add("from typing import Union");
+    return `list[Union[${itemTypes.join(", ")}]]`;
+  }
+
+  if (typeof value === "object") {
+    const className = toPascalCase(suggestedName);
+
+    const fields = Object.entries(value).map(
+      ([key, fieldValue]) => {
+        const fieldType = inferPydanticType(
+          fieldValue,
+          key,
+          definitions,
+          imports
+        );
+
+        return `    ${formatPythonFieldName(key)}: ${fieldType}`;
+      }
+    );
+
+    const definition =
+      `class ${className}(BaseModel):\n` +
+      `${fields.length ? fields.join("\n") : "    pass"}`;
+
+    if (!definitions.includes(definition)) {
+      definitions.push(definition);
+    }
+
+    return className;
+  }
+
+  if (typeof value === "string") {
+    return "str";
+  }
+
+  if (typeof value === "number") {
+    return Number.isInteger(value) ? "int" : "float";
+  }
+
+  if (typeof value === "boolean") {
+    return "bool";
+  }
+
+  imports.add("from typing import Any");
+  return "Any";
+}
+
+function inferPydanticObjectArray(
+  items,
+  suggestedName,
+  definitions,
+  imports
+) {
+  const className = toPascalCase(singularize(suggestedName));
+  const keys = [...new Set(items.flatMap((item) => Object.keys(item)))];
+
+  const requiredFields = [];
+  const optionalFields = [];
+
+  keys.forEach((key) => {
+    const presentValues = items
+      .filter((item) =>
+        Object.prototype.hasOwnProperty.call(item, key)
+      )
+      .map((item) => item[key]);
+
+    const optional = presentValues.length < items.length;
+
+    const types = [
+      ...new Set(
+        presentValues.map((value) =>
+          inferPydanticType(
+            value,
+            key,
+            definitions,
+            imports
+          )
+        )
+      ),
+    ];
+
+    let fieldType;
+
+    if (types.length === 1) {
+      fieldType = types[0];
+    } else {
+      imports.add("from typing import Union");
+      fieldType = `Union[${types.join(", ")}]`;
+    }
+
+    const fieldName = formatPythonFieldName(key);
+
+    if (optional) {
+      imports.add("from typing import Optional");
+      optionalFields.push(
+        `    ${fieldName}: Optional[${fieldType}] = None`
+      );
+    } else {
+      requiredFields.push(
+        `    ${fieldName}: ${fieldType}`
+      );
+    }
+  });
+
+  const fields = [...requiredFields, ...optionalFields];
+
+  const definition =
+    `class ${className}(BaseModel):\n` +
+    `${fields.length ? fields.join("\n") : "    pass"}`;
+
+  definitions.push(definition);
+
+  return className;
 }
 
 function generatePythonDataclasses(value) {
@@ -124,10 +306,11 @@ function generatePythonDataclasses(value) {
   }
 
   return [
-    ...imports,
-    "",
-    ...definitions,
-  ].join("\n\n");
+    [...imports].join("\n"),
+    definitions.join("\n\n"),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 function inferPythonType(value, suggestedName, definitions, imports) {
