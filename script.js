@@ -142,6 +142,15 @@ function inferPythonType(value, suggestedName, definitions, imports) {
       return "list[Any]";
     }
 
+    if (value.every(isPlainObject)) {
+      return `list[${inferPythonObjectArray(
+        value,
+        suggestedName,
+        definitions,
+        imports
+      )}]`;
+    }
+
     const itemTypes = [
       ...new Set(
         value.map((item) =>
@@ -225,6 +234,125 @@ function formatPythonFieldName(key) {
   return name;
 }
 
+function isPlainObject(value) {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    !Array.isArray(value)
+  );
+}
+
+function inferTypeScriptObjectArray(items, suggestedName, definitions) {
+  const interfaceName = toPascalCase(singularize(suggestedName));
+  const keys = [...new Set(items.flatMap((item) => Object.keys(item)))];
+
+  const fields = keys.map((key) => {
+    const presentValues = items
+      .filter((item) =>
+        Object.prototype.hasOwnProperty.call(item, key)
+      )
+      .map((item) => item[key]);
+
+    const optional = presentValues.length < items.length;
+
+    const types = [
+      ...new Set(
+        presentValues.map((value) =>
+          inferTypeScriptType(value, key, definitions)
+        )
+      ),
+    ];
+
+    const fieldType =
+      types.length === 1
+        ? types[0]
+        : types.join(" | ");
+
+    return (
+      `  ${formatPropertyName(key)}` +
+      `${optional ? "?" : ""}: ${fieldType};`
+    );
+  });
+
+  const definition =
+    `interface ${interfaceName} {\n` +
+    `${fields.join("\n")}\n` +
+    `}`;
+
+  definitions.push(definition);
+
+  return interfaceName;
+}
+
+function inferPythonObjectArray(
+  items,
+  suggestedName,
+  definitions,
+  imports
+) {
+  const className = toPascalCase(singularize(suggestedName));
+  const keys = [...new Set(items.flatMap((item) => Object.keys(item)))];
+
+  const requiredFields = [];
+  const optionalFields = [];
+
+  keys.forEach((key) => {
+    const presentValues = items
+      .filter((item) =>
+        Object.prototype.hasOwnProperty.call(item, key)
+      )
+      .map((item) => item[key]);
+
+    const optional = presentValues.length < items.length;
+
+    const types = [
+      ...new Set(
+        presentValues.map((value) =>
+          inferPythonType(
+            value,
+            key,
+            definitions,
+            imports
+          )
+        )
+      ),
+    ];
+
+    let fieldType;
+
+    if (types.length === 1) {
+      fieldType = types[0];
+    } else {
+      imports.add("from typing import Union");
+      fieldType = `Union[${types.join(", ")}]`;
+    }
+
+    const fieldName = formatPythonFieldName(key);
+
+    if (optional) {
+      imports.add("from typing import Optional");
+      optionalFields.push(
+        `    ${fieldName}: Optional[${fieldType}] = None`
+      );
+    } else {
+      requiredFields.push(
+        `    ${fieldName}: ${fieldType}`
+      );
+    }
+  });
+
+  const fields = [...requiredFields, ...optionalFields];
+
+  const definition =
+    `@dataclass\n` +
+    `class ${className}:\n` +
+    `${fields.length ? fields.join("\n") : "    pass"}`;
+
+  definitions.push(definition);
+
+  return className;
+}
+
 function generateTypeScript(value) {
   const definitions = [];
 
@@ -249,6 +377,14 @@ function inferTypeScriptType(value, suggestedName, definitions) {
   if (Array.isArray(value)) {
     if (value.length === 0) {
       return "unknown[]";
+    }
+
+    if (value.every(isPlainObject)) {
+      return `${inferTypeScriptObjectArray(
+        value,
+        suggestedName,
+        definitions
+      )}[]`;
     }
 
     const itemTypes = [
