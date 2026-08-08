@@ -1,0 +1,17 @@
+
+.output-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.output-actions .secondary-button {
+  flex: 1;
+  margin-top: 0;
+}
+
+@media (max-width: 520px) {
+  .output-actions {
+    flex-direction: column;
+  }
+}

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SchemaSnap</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+
+<body>
+  <main class="page-shell">
+    <header class="hero">
+      <p class="eyebrow">Developer utility</p>
+      <h1>SchemaSnap</h1>
+      <p>
+        Paste JSON and turn it into clean TypeScript interfaces
+        or Python dataclasses.
+      </p>
+    </header>
+
+    <section class="workspace">
+      <div class="panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">Input</p>
+            <h2>JSON</h2>
+          </div>
+
+          <button id="loadSampleButton" type="button">
+            Load sample
+          </button>
+        </div>
+
+        <textarea
+          id="jsonInput"
+          spellcheck="false"
+          placeholder='{"name": "Alex", "age": 24}'
+        ></textarea>
+
+        <p class="error hidden" id="errorMessage"></p>
+
+        <button class="primary-button" id="generateButton" type="button">
+          Generate types
+        </button>
+      </div>
+
+      <div class="panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">Output</p>
+            <h2>Generated code</h2>
+          </div>
+
+          <select id="languageSelect">
+            <option value="typescript">TypeScript</option>
+            <option value="python">Python dataclass</option>
+          </select>
+        </div>
+
+        <pre id="outputCode"><code>Your generated types will appear here.</code></pre>
+
+        <div class="output-actions">
+          <button class="secondary-button" id="copyButton" type="button">
+            Copy code
+          </button>
+
+          <button class="secondary-button" id="downloadButton" type="button">
+            Download file
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>

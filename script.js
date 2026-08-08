@@ -1,0 +1,361 @@
+const jsonInput = document.getElementById("jsonInput");
+const generateButton = document.getElementById("generateButton");
+const loadSampleButton = document.getElementById("loadSampleButton");
+const languageSelect = document.getElementById("languageSelect");
+const outputCode = document.querySelector("#outputCode code");
+const copyButton = document.getElementById("copyButton");
+const downloadButton = document.getElementById("downloadButton");
+const errorMessage = document.getElementById("errorMessage");
+
+let parsedJson = null;
+
+const sampleJson = {
+  name: "Alex",
+  age: 24,
+  active: true,
+  skills: ["Python", "JavaScript"],
+  profile: {
+    city: "New York",
+    verified: false
+  }
+};
+
+loadSampleButton.addEventListener("click", () => {
+  jsonInput.value = JSON.stringify(sampleJson, null, 2);
+  clearError();
+});
+
+generateButton.addEventListener("click", generateTypes);
+languageSelect.addEventListener("change", () => {
+  if (parsedJson !== null) {
+    renderOutput();
+  }
+});
+
+downloadButton.addEventListener("click", () => {
+  const code = outputCode.textContent;
+
+  if (
+    !code ||
+    code === "Your generated types will appear here."
+  ) {
+    return;
+  }
+
+  const isTypeScript = languageSelect.value === "typescript";
+  const extension = isTypeScript ? "ts" : "py";
+  const mimeType = isTypeScript
+    ? "text/typescript;charset=utf-8"
+    : "text/x-python;charset=utf-8";
+
+  const blob = new Blob([code], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = `schemasnap-generated.${extension}`;
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+});
+
+copyButton.addEventListener("click", async () => {
+  const text = outputCode.textContent;
+
+  if (!text || text === "Your generated types will appear here.") {
+    return;
+  }
+
+  await navigator.clipboard.writeText(text);
+
+  const originalText = copyButton.textContent;
+  copyButton.textContent = "Copied";
+
+  setTimeout(() => {
+    copyButton.textContent = originalText;
+  }, 1200);
+});
+
+function generateTypes() {
+  clearError();
+
+  const raw = jsonInput.value.trim();
+
+  if (!raw) {
+    showError("Paste some JSON first.");
+    return;
+  }
+
+  try {
+    parsedJson = JSON.parse(raw);
+    renderOutput();
+  } catch (error) {
+    showError(`Invalid JSON: ${error.message}`);
+  }
+}
+
+function renderOutput() {
+  if (languageSelect.value === "typescript") {
+    outputCode.textContent = generateTypeScript(parsedJson);
+  } else {
+    outputCode.textContent = generatePythonDataclasses(parsedJson);
+  }
+}
+
+function generatePythonDataclasses(value) {
+  const definitions = [];
+  const imports = new Set(["from dataclasses import dataclass"]);
+
+  const rootType = inferPythonType(
+    value,
+    "Root",
+    definitions,
+    imports
+  );
+
+  if (definitions.length === 0) {
+    return [
+      ...imports,
+      "",
+      `Root = ${rootType}`,
+    ].join("\n");
+  }
+
+  return [
+    ...imports,
+    "",
+    ...definitions.reverse(),
+  ].join("\n\n");
+}
+
+function inferPythonType(value, suggestedName, definitions, imports) {
+  if (value === null) {
+    imports.add("from typing import Any, Optional");
+    return "Optional[Any]";
+  }
+
+  if (Array.isArray(value)) {
+    if (value.length === 0) {
+      imports.add("from typing import Any");
+      return "list[Any]";
+    }
+
+    const itemTypes = [
+      ...new Set(
+        value.map((item) =>
+          inferPythonType(
+            item,
+            singularize(suggestedName),
+            definitions,
+            imports
+          )
+        )
+      ),
+    ];
+
+    if (itemTypes.length === 1) {
+      return `list[${itemTypes[0]}]`;
+    }
+
+    imports.add("from typing import Union");
+    return `list[Union[${itemTypes.join(", ")}]]`;
+  }
+
+  if (typeof value === "object") {
+    const className = toPascalCase(suggestedName);
+
+    const fields = Object.entries(value).map(
+      ([key, fieldValue]) => {
+        const fieldType = inferPythonType(
+          fieldValue,
+          key,
+          definitions,
+          imports
+        );
+
+        return `    ${formatPythonFieldName(key)}: ${fieldType}`;
+      }
+    );
+
+    const definition =
+      `@dataclass\n` +
+      `class ${className}:\n` +
+      `${fields.length ? fields.join("\n") : "    pass"}`;
+
+    if (!definitions.includes(definition)) {
+      definitions.push(definition);
+    }
+
+    return className;
+  }
+
+  if (typeof value === "string") {
+    return "str";
+  }
+
+  if (typeof value === "number") {
+    return Number.isInteger(value) ? "int" : "float";
+  }
+
+  if (typeof value === "boolean") {
+    return "bool";
+  }
+
+  imports.add("from typing import Any");
+  return "Any";
+}
+
+function formatPythonFieldName(key) {
+  let name = key
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/[^a-zA-Z0-9_]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .toLowerCase();
+
+  if (!name) {
+    name = "field";
+  }
+
+  if (/^[0-9]/.test(name)) {
+    name = `field_${name}`;
+  }
+
+  return name;
+}
+
+function generateTypeScript(value) {
+  const definitions = [];
+
+  const rootType = inferTypeScriptType(
+    value,
+    "Root",
+    definitions
+  );
+
+  if (definitions.length === 0) {
+    return `type Root = ${rootType};`;
+  }
+
+  return definitions.reverse().join("\n\n");
+}
+
+function inferTypeScriptType(value, suggestedName, definitions) {
+  if (value === null) {
+    return "unknown | null";
+  }
+
+  if (Array.isArray(value)) {
+    if (value.length === 0) {
+      return "unknown[]";
+    }
+
+    const itemTypes = [
+      ...new Set(
+        value.map((item) =>
+          inferTypeScriptType(
+            item,
+            singularize(suggestedName),
+            definitions
+          )
+        )
+      ),
+    ];
+
+    const itemType =
+      itemTypes.length === 1
+        ? itemTypes[0]
+        : `(${itemTypes.join(" | ")})`;
+
+    return `${itemType}[]`;
+  }
+
+  if (typeof value === "object") {
+    const interfaceName = toPascalCase(suggestedName);
+
+    const fields = Object.entries(value).map(
+      ([key, fieldValue]) => {
+        const fieldType = inferTypeScriptType(
+          fieldValue,
+          key,
+          definitions
+        );
+
+        return `  ${formatPropertyName(key)}: ${fieldType};`;
+      }
+    );
+
+    const definition =
+      `interface ${interfaceName} {\n` +
+      `${fields.join("\n")}\n` +
+      `}`;
+
+    if (!definitions.includes(definition)) {
+      definitions.push(definition);
+    }
+
+    return interfaceName;
+  }
+
+  if (typeof value === "string") {
+    return "string";
+  }
+
+  if (typeof value === "number") {
+    return "number";
+  }
+
+  if (typeof value === "boolean") {
+    return "boolean";
+  }
+
+  return "unknown";
+}
+
+function toPascalCase(value) {
+  const result = value
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[^a-zA-Z0-9]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(
+      (part) =>
+        part.charAt(0).toUpperCase() +
+        part.slice(1)
+    )
+    .join("");
+
+  return result || "GeneratedType";
+}
+
+function singularize(value) {
+  if (value.endsWith("ies")) {
+    return `${value.slice(0, -3)}y`;
+  }
+
+  if (value.endsWith("s") && !value.endsWith("ss")) {
+    return value.slice(0, -1);
+  }
+
+  return `${value}Item`;
+}
+
+function formatPropertyName(key) {
+  if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key)) {
+    return key;
+  }
+
+  return JSON.stringify(key);
+}
+
+function showError(message) {
+  errorMessage.textContent = message;
+  errorMessage.classList.remove("hidden");
+}
+
+function clearError() {
+  errorMessage.textContent = "";
+  errorMessage.classList.add("hidden");
+}
