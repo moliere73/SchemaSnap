@@ -1,29 +1,37 @@
-# SchemaSnap
+SchemaSnap
+
 SchemaSnap is a browser-based developer utility that converts sample JSON into typed models and schemas.
+
 Paste JSON once and generate:
-- TypeScript interfaces
-- Python dataclasses
-- Pydantic models
-- JSON Schema
+
+* TypeScript interfaces
+* Python dataclasses
+* Pydantic models
+* JSON Schema
+
 All processing happens locally in the browser.
-## Features
-- JSON validation with readable error messages
-- TypeScript interface generation
-- Python `dataclass` generation
-- Pydantic `BaseModel` generation
-- JSON Schema generation
-- Nested object inference
-- Primitive array inference
-- Array-of-object model merging
-- Optional-field inference across object arrays
-- Conservative null handling
-- Copy generated code
-- Download generated files
-- Built-in sample JSON
-- Automated regression tests for inference behavior
-## Example
-Input:
-```json
+
+Features
+
+* JSON validation with readable error messages
+* TypeScript interface generation
+* Python dataclass generation
+* Pydantic BaseModel generation
+* JSON Schema generation
+* Nested object inference
+* Primitive array inference
+* Array-of-object model merging
+* Optional-field inference across object arrays
+* Conservative null handling
+* Copy generated code
+* Download generated files
+* Built-in sample JSON
+* Automated regression tests for inference behavior
+
+Example
+
+Input
+
 {
   "users": [
     {
@@ -38,7 +46,7 @@ Input:
   ]
 }
 
-TypeScript output:
+TypeScript output
 
 interface Root {
   users: User[];
@@ -49,7 +57,7 @@ interface User {
   email?: string;
 }
 
-Python dataclass output:
+Python dataclass output
 
 from dataclasses import dataclass
 from typing import Optional
@@ -62,7 +70,7 @@ class User:
 class Root:
     users: list[User]
 
-Pydantic output:
+Pydantic output
 
 from pydantic import BaseModel
 from typing import Optional
@@ -73,7 +81,7 @@ class User(BaseModel):
 class Root(BaseModel):
     users: list[User]
 
-JSON Schema output:
+JSON Schema output
 
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -210,12 +218,4 @@ SchemaSnap can be deployed as a static site with GitHub Pages.
 After enabling Pages, it will be available at:
 
 https://moliere73.github.io/SchemaSnap/
-Then in `nano`:
-```text
-Control + O
-Enter
-Control + X
 
-After exiting, run:
-
-git diff -- README.md
