@@ -33,88 +33,93 @@ Example
 Input
 
 {
-  "users": [
-    {
-      "id": 1,
-      "name": "Alex",
-      "email": "alex@example.com"
-    },
-    {
-      "id": 2,
-      "name": "Sam"
-    }
-  ]
+“users”: [
+{
+“id”: 1,
+“name”: “Alex”,
+“email”: “alex@example.com”
+},
+{
+“id”: 2,
+“name”: “Sam”
+}
+]
 }
 
 TypeScript output
 
 interface Root {
-  users: User[];
+users: User[];
 }
+
 interface User {
-  id: number;
-  name: string;
-  email?: string;
+id: number;
+name: string;
+email?: string;
 }
 
 Python dataclass output
 
 from dataclasses import dataclass
 from typing import Optional
+
 @dataclass
 class User:
-    id: int
-    name: str
-    email: Optional[str] = None
+id: int
+name: str
+email: Optional[str] = None
+
 @dataclass
 class Root:
-    users: list[User]
+users: list[User]
 
 Pydantic output
 
 from pydantic import BaseModel
 from typing import Optional
+
 class User(BaseModel):
-    id: int
-    name: str
-    email: Optional[str] = None
+id: int
+name: str
+email: Optional[str] = None
+
 class Root(BaseModel):
-    users: list[User]
+users: list[User]
 
 JSON Schema output
 
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Root",
-  "type": "object",
-  "properties": {
-    "users": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer"
-          },
-          "name": {
-            "type": "string"
-          },
-          "email": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "additionalProperties": false
-      }
-    }
-  },
-  "required": [
-    "users"
-  ],
-  "additionalProperties": false
+“$schema”: “https://json-schema.org/draft/2020-12/schema”,
+“title”: “Root”,
+“type”: “object”,
+“properties”: {
+“users”: {
+“type”: “array”,
+“items”: {
+“type”: “object”,
+“properties”: {
+“id”: {
+“type”: “integer”
+},
+“name”: {
+“type”: “string”
+},
+“email”: {
+“type”: “string”
+}
+},
+“required”: [
+“id”,
+“name”
+],
+“additionalProperties”: false
+}
+}
+},
+“required”: [
+“users”
+],
+“additionalProperties”: false
 }
 
 How It Works
@@ -186,7 +191,7 @@ SchemaSnap/
 ├── script.js
 ├── README.md
 └── tests/
-    └── inference.test.js
+└── inference.test.js
 
 Current Limitations
 
@@ -218,4 +223,3 @@ SchemaSnap can be deployed as a static site with GitHub Pages.
 After enabling Pages, it will be available at:
 
 https://moliere73.github.io/SchemaSnap/
-
