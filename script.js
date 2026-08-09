@@ -101,9 +101,147 @@ function renderOutput() {
     outputCode.textContent = generateTypeScript(parsedJson);
   } else if (languageSelect.value === "python") {
     outputCode.textContent = generatePythonDataclasses(parsedJson);
-  } else {
+  } else if (languageSelect.value === "pydantic") {
     outputCode.textContent = generatePydanticModels(parsedJson);
+  } else {
+    outputCode.textContent = generateJsonSchema(parsedJson);
   }
+}
+
+function generateJsonSchema(value) {
+  const schema = inferJsonSchema(value);
+
+  const rootSchema = {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    title: "Root",
+    ...schema,
+  };
+
+  return JSON.stringify(rootSchema, null, 2);
+}
+
+function inferJsonSchema(value) {
+  if (value === null) {
+    return {
+      type: "null",
+    };
+  }
+
+  if (Array.isArray(value)) {
+    if (value.length === 0) {
+      return {
+        type: "array",
+        items: {},
+      };
+    }
+
+    if (value.every(isPlainObject)) {
+      return {
+        type: "array",
+        items: inferJsonObjectArraySchema(value),
+      };
+    }
+
+    const schemas = value.map((item) => inferJsonSchema(item));
+    const uniqueSchemas = deduplicateSchemas(schemas);
+
+    return {
+      type: "array",
+      items:
+        uniqueSchemas.length === 1
+          ? uniqueSchemas[0]
+          : { anyOf: uniqueSchemas },
+    };
+  }
+
+  if (typeof value === "object") {
+    const properties = {};
+    const required = [];
+
+    Object.entries(value).forEach(([key, fieldValue]) => {
+      properties[key] = inferJsonSchema(fieldValue);
+      required.push(key);
+    });
+
+    return {
+      type: "object",
+      properties,
+      required,
+      additionalProperties: false,
+    };
+  }
+
+  if (typeof value === "string") {
+    return {
+      type: "string",
+    };
+  }
+
+  if (typeof value === "number") {
+    return {
+      type: Number.isInteger(value) ? "integer" : "number",
+    };
+  }
+
+  if (typeof value === "boolean") {
+    return {
+      type: "boolean",
+    };
+  }
+
+  return {};
+}
+
+function inferJsonObjectArraySchema(items) {
+  const keys = [...new Set(items.flatMap((item) => Object.keys(item)))];
+
+  const properties = {};
+  const required = [];
+
+  keys.forEach((key) => {
+    const presentValues = items
+      .filter((item) =>
+        Object.prototype.hasOwnProperty.call(item, key)
+      )
+      .map((item) => item[key]);
+
+    const schemas = presentValues.map((value) =>
+      inferJsonSchema(value)
+    );
+
+    const uniqueSchemas = deduplicateSchemas(schemas);
+
+    properties[key] =
+      uniqueSchemas.length === 1
+        ? uniqueSchemas[0]
+        : { anyOf: uniqueSchemas };
+
+    if (presentValues.length === items.length) {
+      required.push(key);
+    }
+  });
+
+  return {
+    type: "object",
+    properties,
+    required,
+    additionalProperties: false,
+  };
+}
+
+function deduplicateSchemas(schemas) {
+  const seen = new Set();
+
+  return schemas.filter((schema) => {
+    const key = JSON.stringify(schema);
+
+    if (seen.has(key)) {
+      return false;
+    }
+
+    seen.add(key);
+    return true;
+  });
 }
 
 function generatePydanticModels(value) {
